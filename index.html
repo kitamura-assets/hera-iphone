@@ -2,7 +2,7 @@
 <html lang="ja" class="search-booting-v1146"><head>
 <script id="app-release807">
 // Release procedure: increment revision for each published 807 correction.
-window.HERA_RELEASE=Object.freeze({version:'1.1.809',revision:21,build:"2026/10/22 開発版",get label(){return 'Ver.'+this.version+(this.revision?'-r'+this.revision:'');}});
+window.HERA_RELEASE=Object.freeze({version:'1.1.809',revision:22,build:"2026/10/22 開発版",get label(){return 'Ver.'+this.version+(this.revision?'-r'+this.revision:'');}});
 document.documentElement.style.setProperty('--app-build-label',JSON.stringify('Build: '+window.HERA_RELEASE.build));
 document.addEventListener('DOMContentLoaded',()=>{document.title='へらぶな釣り日誌 '+window.HERA_RELEASE.label;document.querySelectorAll('[data-release-label]').forEach(el=>el.textContent=window.HERA_RELEASE.label);},{once:true});
 </script>
@@ -11908,7 +11908,8 @@ function syncSizeTrendV11805(total){
   const f=document.getElementById('entryForm'),el=f?.elements.sizeTrend;if(!el)return;
   let blank=el.querySelector('option[value=""]');
   if(!blank){blank=new Option('未指定','');el.insertBefore(blank,el.firstChild);}
-  if(blank.hidden!==(total!==0))blank.hidden=total!==0;
+  const hideBlank=total!==0&&!(isEditingV11803()&&!phoneV11806());
+  if(blank.hidden!==hideBlank)blank.hidden=hideBlank;
   if(blank&&blank.textContent!==(total===0?'ー':'未指定'))blank.textContent=total===0?'ー':'未指定';
   if(total===0){el.value='';if(!el.disabled)el.disabled=true;el.dataset.catchLocked805='1';}
   else{
@@ -12301,7 +12302,7 @@ if(!sMin&&!sMax&&r.size){
 }
 if(f.elements.sizeMin)f.elements.sizeMin.value=sMin;
 if(f.elements.sizeMax)f.elements.sizeMax.value=sMax;setFishSizeMode('min',r.sizeMinMode||'');setFishSizeMode('max',r.sizeMaxMode||'');const __editClock=tripClock807r3(r);let __editStart=__editClock.start,__editEnd=__editClock.end;
-setEntryTime('start',__editStart);setEntryTime('end',__editEnd);f.diary.value=r.diary||'';document.getElementById('segments').innerHTML='';(r.segments||[]).forEach(s=>addSegment(s));document.getElementById('entryTitle').textContent='釣行を編集';let ws=document.getElementById('weatherStatus');if(ws)ws.textContent=r.weather?'保存済みの天気情報です。編集画面を開いただけでは再取得しません。':'';loadEntryPhotos(id);dirty=false;calcEntry();updateWaterLevelVisibility()}
+setEntryTime('start',__editStart);setEntryTime('end',__editEnd);f.diary.value=r.diary||'';document.getElementById('segments').innerHTML='';(r.segments||[]).forEach(s=>addSegment(s));window.restorePCSizeFields809r22?.(r,sMin,sMax);document.getElementById('entryTitle').textContent='釣行を編集';let ws=document.getElementById('weatherStatus');if(ws)ws.textContent=r.weather?'保存済みの天気情報です。編集画面を開いただけでは再取得しません。':'';loadEntryPhotos(id);dirty=false;calcEntry();updateWaterLevelVisibility()}
 function trashRecord(id){if(!confirm('この釣行記録をゴミ箱へ移動しますか？'))return;let r=allData.find(x=>x.id===id);let t=load(LS.trash,{});t[id]={deletedAt:new Date().toISOString(),record:r?JSON.parse(JSON.stringify(r)):null};save(LS.trash,t);closeDetail();refresh()}
 function cleanupTrash(){let t=load(LS.trash,{});window.heraTripDeletion807.trackTrash(t);let changed=false;for(const [id,v]of Object.entries(t))if(!window.heraTripDeletion807.recoverable(id,v)){delete t[id];changed=true}if(changed)save(LS.trash,t)}
 function renderTrash(){cleanupTrash();let t=load(LS.trash,{}),all=[...excelData,...load(LS.user,[])].map(norm),over=load(LS.over,{});let rows=Object.entries(t).map(([id,v])=>norm((v&&v.record)||over[id]||all.find(x=>x.id===id)||{})).filter(r=>r.date);document.getElementById('trashList').innerHTML=rows.map(r=>`<div class="place-row"><div><b>${r.date}　${esc(r.place)}</b><div class="trash-note">${esc(r.spot||'')}</div></div><div class="quick"><button class="secondary" onclick="restoreTrash('${r.id}')">復元</button><button class="danger" onclick="deleteForever('${r.id}')">完全削除</button></div></div>`).join('')||'<div class="muted">ゴミ箱は空です。</div>'}
@@ -74763,6 +74764,7 @@ button[data-target="sync"] .v11672-send-text,
 
         /* 選択した文字をそのまま入れる。7寸→7 の変換は一切しない */
         input.value=value;
+        if(e.isTrusted)window.markPCSizeEdit809r22?.(input);
         input.dataset.comboChosenV11696='1';
 
         /* モードだけ同期。値自体は変換しない */
@@ -84366,5 +84368,61 @@ html.trip-green809r7 #specialResultModal806 .special-result-cancel806{background
   };
   setInterval(tick,1000);document.addEventListener('visibilitychange',tick);
   window.heraHourly20={slots,values,save,setMode,tick};
+})();
+</script>
+
+<script id="size-edit809r22">(function(){
+  'use strict';
+  const names=['sizeMin','sizeMax','sizeTrend'];
+  let session=null;
+  const form=()=>document.getElementById('entryForm');
+  function current(){return session&&!phoneV11806()&&String(form().elements.editId.value)===session.id;}
+  function assign(name,value){
+    const input=form().elements[name];
+    if(input.tagName==='SELECT'&&value&&![...input.options].some(o=>o.value===value))input.add(new Option(value,value));
+    input.value=value;
+  }
+  window.restorePCSizeFields809r22=function(record,min,max){
+    if(phoneV11806())return;
+    session={id:String(record.id),values:{sizeMin:String(min??''),sizeMax:String(max??''),sizeTrend:String(record.sizeTrend??'')},modes:{sizeMin:record.sizeMinMode||'',sizeMax:record.sizeMaxMode||''},changed:new Set()};
+    for(const name of names)assign(name,session.values[name]);
+    setFishSizeMode('min',session.modes.sizeMin);
+    setFishSizeMode('max',session.modes.sizeMax);
+  };
+  window.markPCSizeEdit809r22=function(input){
+    if(current()&&names.includes(input?.name)){
+      session.changed.add(input.name);
+      if(input.name!=='sizeTrend'&&input.value==='')form().elements.sizeLegacy.value='';
+    }
+  };
+  for(const type of ['input','change'])window.addEventListener(type,event=>{
+    if(event.isTrusted)window.markPCSizeEdit809r22(event.target);
+  },true);
+  function protect(){
+    if(!current())return;
+    for(const name of names){
+      if(session.changed.has(name)||!session.values[name]||form().elements[name].value!=='')continue;
+      assign(name,session.values[name]);
+      if(name!=='sizeTrend')setFishSizeMode(name==='sizeMin'?'min':'max',session.modes[name]);
+    }
+  }
+  const missing=missingOptionalV11806;
+  missingOptionalV11806=function(){protect();return missing.apply(this,arguments);};
+  const finalize=finalizeAllFishSizeInputs;
+  finalizeAllFishSizeInputs=function(){protect();return finalize.apply(this,arguments);};
+  const make=makeRecord;
+  makeRecord=function(data){
+    if(current()){
+      protect();
+      for(const name of names){
+        if(!session.changed.has(name)&&session.values[name]&&!data.get(name)){
+          data.set(name,session.values[name]);
+          if(name!=='sizeTrend')data.set(name+'Mode',session.modes[name]);
+        }
+      }
+      if(session.changed.has('sizeMin')||session.changed.has('sizeMax'))data.set('sizeLegacy','');
+    }
+    return make.call(this,data);
+  };
 })();
 </script>
