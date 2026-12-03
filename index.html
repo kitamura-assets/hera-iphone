@@ -2,7 +2,7 @@
 <html lang="ja" class="search-booting-v1146"><head>
 <script id="app-release807">
 // Release procedure: increment revision for each published 807 correction.
-window.HERA_RELEASE=Object.freeze({version:'1.1.809',revision:22,build:"2026/10/22 開発版",get label(){return 'Ver.'+this.version+(this.revision?'-r'+this.revision:'');}});
+window.HERA_RELEASE=Object.freeze({version:'1.1.809',revision:23,build:"2026/10/22 開発版",get label(){return 'Ver.'+this.version+(this.revision?'-r'+this.revision:'');}});
 document.documentElement.style.setProperty('--app-build-label',JSON.stringify('Build: '+window.HERA_RELEASE.build));
 document.addEventListener('DOMContentLoaded',()=>{document.title='へらぶな釣り日誌 '+window.HERA_RELEASE.label;document.querySelectorAll('[data-release-label]').forEach(el=>el.textContent=window.HERA_RELEASE.label);},{once:true});
 </script>
@@ -39342,8 +39342,9 @@ document.addEventListener('click',e=>{
     return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');
   }
   function fiveMinuteOptions(selected){
-    const cur=fiveMinuteClock(selected);
+    const cur=clock(selected);
     let html='<option value="">--:--</option>';
+    if(cur&&Number(cur.slice(-2))%5)html+='<option value="'+cur+'" selected>'+cur+'</option>';
     for(let h=0;h<24;h++){
       for(let m=0;m<60;m+=5){
         const v=String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');
@@ -39366,8 +39367,8 @@ document.addEventListener('click',e=>{
         out.segments=out.segments.map(function(s,i){
           const z=src[i]||{};
           return Object.assign({},s,{
-            start:fiveMinuteClock(z.start||z.segmentStart||''),
-            end:fiveMinuteClock(z.end||z.segmentEnd||''),
+            start:clock(z.start||z.segmentStart||''),
+            end:clock(z.end||z.segmentEnd||''),
             startAuto:z.startAuto===true,
             startAutoKnown:Object.prototype.hasOwnProperty.call(z,'startAuto')
           });
@@ -39386,8 +39387,8 @@ document.addEventListener('click',e=>{
     const wrappedSegmentHtml=function(s){
       s=s||{};
       let html=baseSegmentHtml.apply(this,arguments);
-      const st=fiveMinuteClock(s.start||s.segmentStart||'');
-      const en=fiveMinuteClock(s.end||s.segmentEnd||'');
+      const st=clock(s.start||s.segmentStart||'');
+      const en=clock(s.end||s.segmentEnd||'');
       const auto=(s.startAutoKnown===true)?(s.startAuto===true?'1':'0'):((s.startAuto===true)?'1':(st?'0':''));
       const fields=''
         +'<label class="seg-start-field">'
@@ -39525,7 +39526,7 @@ document.addEventListener('click',e=>{
       const arr=baseGetSegments.apply(this,arguments)||[];const rs=rows();
       return arr.map(function(s,i){
         const seg=rs[i],st=seg&&seg.querySelector('.seg-start'),en=seg&&seg.querySelector('.seg-end');
-        return Object.assign({},s,{start:fiveMinuteClock(st&&st.value),end:fiveMinuteClock(en&&en.value),startAuto:!!(st&&st.dataset.autoStart==='1')});
+        return Object.assign({},s,{start:clock(st&&st.value),end:clock(en&&en.value),startAuto:!!(st&&st.dataset.autoStart==='1')});
       });
     };
     wrappedGet.__segmentTimeV11194=true;window.getSegments=wrappedGet;try{getSegments=wrappedGet;}catch(_e){}
@@ -60984,10 +60985,11 @@ function fishingModeLabel(method){return /底/.test(method||'')?'底':((method||
    }
    pendingFinishAt=null;
  }
+ function methodChangeTime23(){const d=new Date();return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');}
  function showChangeFishingConfirm(){
    let current=lastSeg();
    if(!current){alert('現在の釣り方がありません。');return}
-   let endedAt=now();
+   let endedAt=methodChangeTime23();
    let nextNo=segs().length+1;
    pendingFishingChange={endedAt:endedAt,nextNo:nextNo};
    let title=$('#lv515ChangeTitle');
@@ -61074,13 +61076,13 @@ function fishingModeLabel(method){return /底/.test(method||'')?'底':((method||
  function setSegmentStartDirect(seg,t){
    if(!seg)return;
    let st=$('.seg-start',seg),en=$('.seg-end',seg);
-   if(st){st.value=t;st.dataset.autoStart='0'}
+   if(st){if(st.tagName==='SELECT'&&![...st.options].some(o=>o.value===t))st.add(new Option(t,t));st.value=t;st.dataset.autoStart='0'}
    if(en)en.value='';
  }
  function setSegmentEndDirect(seg,t){
    if(!seg)return;
    let en=$('.seg-end',seg);
-   if(en){en.value=t;if(specialModeV11806()){en.dataset.v045Default="0";en.dataset.autoDefaultEndV11312="0";}}
+   if(en){if(en.tagName==='SELECT'&&![...en.options].some(o=>o.value===t))en.add(new Option(t,t));en.value=t;if(specialModeV11806()){en.dataset.v045Default="0";en.dataset.autoDefaultEndV11312="0";}}
  }
  function startFromFishingOnly(){
    if(!validateSpecialSeatV11806())return false;
@@ -61096,7 +61098,9 @@ function fishingModeLabel(method){return /底/.test(method||'')?'底':((method||
    }
    if(!fishingOK()){alert('釣り方・餌分類・竿・竿名を入力してください。');return}
 
-   let t=now(),wasRunning=isRunning(),rows=segs(),cur=lastSeg();
+   let wasRunning=isRunning(),rows=segs(),cur=lastSeg();
+   let t=(wasRunning&&cur?.dataset.methodChangeAt23)||now();
+   if(cur)delete cur.dataset.methodChangeAt23;
 
    /* クリック時は重い再計算やchangeイベントを発生させない。
       時刻だけ直接記録し、すぐカウンター画面へ切り替える。 */
@@ -61130,7 +61134,7 @@ function fishingModeLabel(method){return /底/.test(method||'')?'底':((method||
    let current=lastSeg();
    if(!current){hideChangeFishingConfirm();return}
    let s=segData(current)||{};
-   let t=(pendingFishingChange&&pendingFishingChange.endedAt)||now();
+   let t=(pendingFishingChange&&pendingFishingChange.endedAt)||methodChangeTime23();
 
    setSegmentEndDirect(current,t);
 
@@ -61152,6 +61156,7 @@ function fishingModeLabel(method){return /底/.test(method||'')?'底':((method||
      previousSegmentEndedAt:t
    });
 
+   const next=lastSeg();if(next&&next!==current){setSegmentStartDirect(next,t);next.dataset.methodChangeAt23=t;}
    hideChangeFishingConfirm();
    enterFishingOnly();
    setTimeout(()=>{
@@ -71941,7 +71946,9 @@ html.iphone-entry-v001 #entry #ryankoSummaryV11796{margin-left:14px;margin-right
         var idx=currentSegmentIndex();
         var before=0,inp=segs()[idx]&&segs()[idx].querySelector('.seg-count');
         if(inp)before=Number(inp.value||0);
+        var eventsBefore23=JSON.stringify(loadEvents());
         var r=oldPlus.call(this,amount);
+        if(JSON.stringify(loadEvents())!==eventsBefore23)return r;
         var after=inp?Number(inp.value||0):before;
         if(after>before){
           if(amount===2){var ri=segs()[idx]?.querySelector('.seg-ryanko');if(ri)ri.value=String((Number(ri.value)||0)+1);}
@@ -71968,7 +71975,9 @@ html.iphone-entry-v001 #entry #ryankoSummaryV11796{margin-left:14px;margin-right
         var ss=segs(),inp=ss[idx]&&ss[idx].querySelector('.seg-count');
         var before=inp?Number(inp.value||0):0;
         var amount=last?eventCount(last):1;
+        var eventsBefore23=JSON.stringify(loadEvents());
         var r=oldMinus.call(this,amount,idx);
+        if(JSON.stringify(loadEvents())!==eventsBefore23)return r;
         if(inp && Number(inp.value||0)<before){
           if(last){a.pop();if(eventCount(last)===2){var ri=ss[idx]?.querySelector('.seg-ryanko');if(ri)ri.value=String(Math.max(0,(Number(ri.value)||0)-1));}}
           saveEvents(a);
@@ -84233,6 +84242,10 @@ html.trip-green809r7 #specialResultModal806 .special-result-cancel806{background
   toggle.innerHTML='<button type="button" data-mode="single" aria-pressed="true">1枚ずつ記録</button><button type="button" data-mode="hourly" aria-pressed="false">1時間ごとにまとめて入力</button>';
   const running=document.getElementById('lv515Running');running.prepend(panel);running.prepend(toggle);
   const $=id=>document.getElementById(id);
+  const changeButton=document.createElement('button');changeButton.type='button';changeButton.id='hourChange23';
+  changeButton.textContent='釣り方を変更する';panel.querySelector('.hour-content').append(changeButton);
+  let changingMethod23=false,methodCount23=0;
+  changeButton.onclick=()=>{if(dirtyInput){save();if(dirtyInput)return;}changingMethod23=true;methodCount23=segments().length;live.changeFishing();};
   const allocation=document.createElement('div');allocation.id='hourAllocation20';allocation.hidden=true;
   allocation.innerHTML='<p id="hourAllocationNote20"></p><label>今回の枚数に含める時間未記録分<input id="hourAllocateCount20" type="number" min="0" step="1" inputmode="numeric" value="0"></label><label>そのうちリャンコ（回）<input id="hourAllocatePair20" type="number" min="0" step="1" inputmode="numeric" value="0"></label>';
   panel.querySelector('.hour-editor').after(allocation);
@@ -84316,6 +84329,9 @@ html.trip-green809r7 #specialResultModal806 .special-result-cancel806{background
     const on=active();toggle.hidden=!on;
     if(!on){panel.hidden=true;root.classList.remove('hourly-open20','hourly-enabled20');reminder?.remove();reminder=null;mode='single';selected='';dirtyInput=false;toggle.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));return;}
     if(mode==='hourly')panel.hidden=false;
+    if(changingMethod23&&segments().length>methodCount23&&root.classList.contains('is-open')){
+      selected=slots().at(-1)?.key||'';dirtyInput=false;render(true);changingMethod23=false;
+    }
     if(mode==='hourly'&&!dirtyInput&&slots().map(s=>s.key).join(',')!==slotKeys)render(false);
     root.classList.toggle('hourly-enabled20',!!state()?.hourly20?.enabled);
     if(document.hidden||!root.classList.contains('is-open')||!state()?.hourly20?.enabled||dirtyInput||reminder||Date.now()<snooze)return;
@@ -84426,3 +84442,8 @@ html.trip-green809r7 #specialResultModal806 .special-result-cancel806{background
   };
 })();
 </script>
+
+<style id="revision809r23-style">
+html:not(.app-phone803) #tripConflicts807r3{display:none!important}
+#iphoneLiveV515 #hourly809r20 #hourChange23{display:flex!important;align-items:center;justify-content:center;width:100%;min-height:54px;margin-top:16px;padding:12px;border:1px solid #81ad99;border-radius:18px;background:linear-gradient(135deg,#257155,#004b3d);color:#fff!important;-webkit-text-fill-color:#fff!important;font-size:17px;font-weight:700}
+</style>
